@@ -134,12 +134,21 @@ export async function googleLogin(credential: string): Promise<AuthResponse> {
   return res;
 }
 
-export async function devLogin(email: string): Promise<AuthResponse> {
-  const res = await postJson<AuthResponse>("/api/auth/dev-login", { email });
+export async function loginWithPassword(email: string, password: string): Promise<AuthResponse> {
+  const res = await postJson<AuthResponse>("/api/auth/login", { email, password });
   setSession(res.access_token, res.user);
   return res;
+}
+
+export async function changePassword(old_password: string, new_password: string): Promise<{ status: string; message: string }> {
+  return postJson("/api/auth/change-password", { old_password, new_password });
+}
+
+export async function adminResetPassword(userId: number, new_password: string): Promise<{ status: string; message: string }> {
+  return postJson(`/api/users/${userId}/reset-password`, { new_password });
 }
 
 export async function fetchCurrentUser(): Promise<AuthUser> {
   return getJson<AuthUser>("/api/auth/me");
 }
+

@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 import {
   UserPlus, Shield, CheckCircle, XCircle, Trash2,
-  RefreshCw, AlertCircle, Mail, UserCheck
+  RefreshCw, AlertCircle, Mail, UserCheck, KeyRound
 } from "lucide-react";
-import { getJson, postJson, patchJson, deleteJson, AuthUser } from "@/lib/api";
+import { getJson, postJson, patchJson, deleteJson, adminResetPassword, AuthUser } from "@/lib/api";
 
 type UserRecord = {
   id: number;
@@ -32,8 +32,14 @@ export function UserManagementView({ currentUser }: UserManagementViewProps) {
   const [showAddModal, setShowAddModal] = useState(false);
   const [newEmail, setNewEmail] = useState("");
   const [newName, setNewName] = useState("");
+  const [newPassword, setNewPassword] = useState("");
   const [newRole, setNewRole] = useState<"admin" | "manager" | "viewer">("viewer");
   const [saving, setSaving] = useState(false);
+
+  // Reset Password State
+  const [resettingUser, setResettingUser] = useState<UserRecord | null>(null);
+  const [resetPasswordText, setResetPasswordText] = useState("");
+  const [resetSaving, setResetSaving] = useState(false);
 
   async function loadUsers() {
     setLoading(true);
@@ -62,11 +68,13 @@ export function UserManagementView({ currentUser }: UserManagementViewProps) {
         email: newEmail.trim().toLowerCase(),
         name: newName.trim() || undefined,
         role: newRole,
+        password: newPassword.trim() || undefined,
         is_allowed: true,
       });
       setSuccess(`Added ${newEmail} to authorized whitelist.`);
       setNewEmail("");
       setNewName("");
+      setNewPassword("");
       setNewRole("viewer");
       setShowAddModal(false);
       await loadUsers();
@@ -107,6 +115,24 @@ export function UserManagementView({ currentUser }: UserManagementViewProps) {
     }
   }
 
+  async function handleResetPasswordSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!resettingUser || !resetPasswordText.trim()) return;
+    setResetSaving(true);
+    setError("");
+    setSuccess("");
+    try {
+      await adminResetPassword(resettingUser.id, resetPasswordText.trim());
+      setSuccess(`Password reset successfully for ${resettingUser.email}`);
+      setResettingUser(null);
+      setResetPasswordText("");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to reset password");
+    } finally {
+      setResetSaving(false);
+    }
+  }
+
   async function handleDeleteUser(user: UserRecord) {
     if (user.id === currentUser.id) {
       setError("Cannot delete your own active admin account.");
@@ -132,10 +158,10 @@ export function UserManagementView({ currentUser }: UserManagementViewProps) {
         <div>
           <h2 className="text-xl font-bold text-slate-100 flex items-center gap-2">
             <Shield className="w-5 h-5 text-indigo-400" />
-            <span>Authorized Email Whitelist</span>
+            <span>Authorized Email & Access Whitelist</span>
           </h2>
           <p className="text-xs text-slate-400 mt-1">
-            Only email addresses listed here can authenticate and access this Wholesale IMS.
+            Only email addresses and passwords configured here can authenticate and access this Wholesale IMS.
           </p>
         </div>
 
@@ -153,7 +179,7 @@ export function UserManagementView({ currentUser }: UserManagementViewProps) {
             className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white font-medium text-xs shadow-lg shadow-indigo-600/20 transition"
           >
             <UserPlus className="w-4 h-4" />
-            <span>Authorize New Email</span>
+            <span>Authorize New User</span>
           </button>
         </div>
       </div>
@@ -245,6 +271,17 @@ export function UserManagementView({ currentUser }: UserManagementViewProps) {
                     <td className="py-3.5 px-4 text-right">
                       <div className="inline-flex items-center gap-2">
                         <button
+                          onClick={() => {
+                            setResettingUser(u);
+                            setResetPasswordText("");
+                          }}
+                          className="p-1.5 rounded-lg border border-indigo-500/30 text-indigo-400 hover:bg-indigo-500/10 transition"
+                          title="Reset Password"
+                        >
+                          <KeyRound className="w-3.5 h-3.5" />
+                        </button>
+
+                        <button
                           onClick={() => void handleToggleStatus(u)}
                           disabled={isSelf}
                           className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition disabled:opacity-30 ${
@@ -253,8 +290,9 @@ export function UserManagementView({ currentUser }: UserManagementViewProps) {
                               : "border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10"
                           }`}
                         >
-                          {u.is_allowed ? "Revoke Access" : "Grant Access"}
+                          {u.is_allowed ? "Revoke" : "Grant"}
                         </button>
+
                         <button
                           onClick={() => void handleDeleteUser(u)}
                           disabled={isSelf}
@@ -279,13 +317,13 @@ export function UserManagementView({ currentUser }: UserManagementViewProps) {
           <div className="relative w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
             <h3 className="text-lg font-bold text-white flex items-center gap-2 mb-4">
               <UserCheck className="w-5 h-5 text-indigo-400" />
-              <span>Authorize New Email</span>
+              <span>Authorize New User</span>
             </h3>
 
             <form onSubmit={handleAddUser} className="space-y-4">
               <div>
                 <label className="block text-xs font-medium text-slate-300 mb-1">
-                  Google / Workspace Email Address *
+                  Email Address *
                 </label>
                 <div className="relative">
                   <Mail className="absolute left-3 top-3 w-4 h-4 text-slate-500" />
@@ -294,7 +332,7 @@ export function UserManagementView({ currentUser }: UserManagementViewProps) {
                     required
                     value={newEmail}
                     onChange={(e) => setNewEmail(e.target.value)}
-                    placeholder="user@example.com"
+                    placeholder="user@company.com"
                     className="w-full rounded-xl bg-slate-950 border border-slate-800 pl-9 pr-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
@@ -311,6 +349,23 @@ export function UserManagementView({ currentUser }: UserManagementViewProps) {
                   placeholder="e.g. Rahul Sharma"
                   className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1">
+                  Initial Password (Optional)
+                </label>
+                <div className="relative">
+                  <KeyRound className="absolute left-3 top-3 w-4 h-4 text-slate-500" />
+                  <input
+                    type="password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Default: Welcome@IMS2026!"
+                    className="w-full rounded-xl bg-slate-950 border border-slate-800 pl-9 pr-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+                <p className="text-[10px] text-slate-500 mt-1">If blank, defaults to Welcome@IMS2026!</p>
               </div>
 
               <div>
@@ -342,6 +397,55 @@ export function UserManagementView({ currentUser }: UserManagementViewProps) {
                   className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium shadow-lg shadow-indigo-600/30 transition disabled:opacity-50"
                 >
                   {saving ? "Authorizing..." : "Add to Whitelist"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Reset Password Modal */}
+      {resettingUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="relative w-full max-w-sm rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
+            <h3 className="text-base font-bold text-white flex items-center gap-2 mb-2">
+              <KeyRound className="w-5 h-5 text-indigo-400" />
+              <span>Reset User Password</span>
+            </h3>
+            <p className="text-xs text-slate-400 mb-4 truncate font-mono">
+              {resettingUser.email}
+            </p>
+
+            <form onSubmit={handleResetPasswordSubmit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1">
+                  New Password (min 6 chars)
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={resetPasswordText}
+                  onChange={(e) => setResetPasswordText(e.target.value)}
+                  placeholder="Enter new strong password"
+                  className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setResettingUser(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-800 text-slate-300 hover:bg-slate-800 text-xs font-medium transition"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={resetSaving}
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium shadow-lg shadow-indigo-600/30 transition disabled:opacity-50"
+                >
+                  {resetSaving ? "Resetting..." : "Set New Password"}
                 </button>
               </div>
             </form>

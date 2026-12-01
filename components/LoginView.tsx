@@ -1,8 +1,11 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { ShieldCheck, Lock, AlertCircle, Sparkles, Mail, ArrowRight, CheckCircle2 } from "lucide-react";
-import { googleLogin, devLogin, AuthUser } from "@/lib/api";
+import {
+  ShieldCheck, Lock, AlertCircle, Sparkles, Mail, KeyRound,
+  Eye, EyeOff, ArrowRight, CheckCircle2
+} from "lucide-react";
+import { googleLogin, loginWithPassword, AuthUser } from "@/lib/api";
 
 declare global {
   interface Window {
@@ -37,53 +40,50 @@ type LoginViewProps = {
 
 export function LoginView({ onLoginSuccess }: LoginViewProps) {
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const googleBtnRef = useRef<HTMLDivElement>(null);
 
   const googleClientId =
-    process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ||
-    ""; // Can be provided via Vercel env or prompt
+    process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "";
 
   useEffect(() => {
-    // Dynamically inject Google Identity Services script if not already loaded
+    function initGsi() {
+      if (!googleClientId || !window.google || !googleBtnRef.current) return;
+      try {
+        window.google.accounts.id.initialize({
+          client_id: googleClientId,
+          callback: handleGoogleResponse,
+        });
+
+        googleBtnRef.current.innerHTML = "";
+        window.google.accounts.id.renderButton(googleBtnRef.current, {
+          theme: "filled_blue",
+          size: "large",
+          shape: "pill",
+          text: "signin_with",
+          width: 320,
+        });
+      } catch (err) {
+        console.error("Failed to initialize Google Sign-In:", err);
+      }
+    }
+
     if (!document.getElementById("google-gsi-script")) {
       const script = document.createElement("script");
       script.id = "google-gsi-script";
       script.src = "https://accounts.google.com/gsi/client";
       script.async = true;
       script.defer = true;
-      script.onload = () => {
-        initializeGoogleSignIn();
-      };
+      script.onload = () => initGsi();
       document.body.appendChild(script);
     } else {
-      initializeGoogleSignIn();
+      initGsi();
     }
   }, [googleClientId]);
-
-  function initializeGoogleSignIn() {
-    if (!googleClientId || !window.google || !googleBtnRef.current) return;
-
-    try {
-      window.google.accounts.id.initialize({
-        client_id: googleClientId,
-        callback: handleGoogleResponse,
-      });
-
-      googleBtnRef.current.innerHTML = "";
-      window.google.accounts.id.renderButton(googleBtnRef.current, {
-        theme: "filled_blue",
-        size: "large",
-        shape: "pill",
-        text: "signin_with",
-        width: 320,
-      });
-    } catch (err) {
-      console.error("Failed to initialize Google Sign-In:", err);
-    }
-  }
 
   async function handleGoogleResponse(res: { credential: string }) {
     setLoading(true);
@@ -100,18 +100,18 @@ export function LoginView({ onLoginSuccess }: LoginViewProps) {
     }
   }
 
-  async function handleDirectEmailSubmit(e: React.FormEvent) {
+  async function handlePasswordLogin(e: React.FormEvent) {
     e.preventDefault();
-    if (!email.trim()) return;
+    if (!email.trim() || !password) return;
 
     setLoading(true);
     setError(null);
     setInfo(null);
     try {
-      const auth = await devLogin(email.trim());
+      const auth = await loginWithPassword(email.trim(), password);
       onLoginSuccess(auth.user);
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Access Denied";
+      const message = err instanceof Error ? err.message : "Invalid credentials";
       setError(message);
     } finally {
       setLoading(false);
@@ -121,65 +121,60 @@ export function LoginView({ onLoginSuccess }: LoginViewProps) {
   return (
     <div className="min-h-screen w-full flex items-center justify-center p-4 bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 text-slate-100">
       <div className="relative w-full max-w-md">
-        {/* Glow effect */}
+        {/* Ambient glow */}
         <div className="absolute -top-12 -left-12 w-72 h-72 bg-indigo-500/20 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute -bottom-12 -right-12 w-72 h-72 bg-emerald-500/20 rounded-full blur-3xl pointer-events-none" />
 
         <div className="relative rounded-2xl border border-slate-800 bg-slate-900/90 backdrop-blur-xl p-8 shadow-2xl">
           {/* Header */}
-          <div className="text-center mb-8">
+          <div className="text-center mb-7">
             <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-tr from-indigo-600 to-emerald-500 shadow-lg shadow-indigo-500/30 mb-4">
               <ShieldCheck className="w-8 h-8 text-white" />
             </div>
             <h1 className="text-2xl font-bold tracking-tight text-white">Wholesale Desk IMS</h1>
-            <p className="text-sm text-slate-400 mt-1">Authorized Whitelist Personnel Only</p>
+            <p className="text-xs text-slate-400 mt-1">Encrypted & Whitelist Protected</p>
           </div>
 
-          {/* Security Alert / Status */}
+          {/* Security Alert / Error */}
           {error && (
-            <div className="mb-6 rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs text-rose-300 flex items-start gap-3">
-              <AlertCircle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+            <div className="mb-6 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3.5 text-xs text-rose-300 flex items-start gap-3 animate-in fade-in">
+              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
               <div>
-                <p className="font-semibold text-rose-200">Access Restricted</p>
+                <p className="font-semibold text-rose-200">Authentication Failed</p>
                 <p className="mt-0.5 text-rose-300/90 leading-relaxed">{error}</p>
               </div>
             </div>
           )}
 
           {info && (
-            <div className="mb-6 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-xs text-emerald-300 flex items-start gap-3">
-              <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+            <div className="mb-6 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs text-emerald-300 flex items-start gap-3">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
               <div>{info}</div>
             </div>
           )}
 
-          {/* Primary: Google Sign-In if client ID is configured */}
+          {/* Google Sign-In if client ID configured */}
           {googleClientId ? (
             <div className="space-y-4">
-              <div className="text-center">
-                <span className="text-xs font-medium text-slate-400 uppercase tracking-wider">
-                  Single Sign-On
-                </span>
-              </div>
               <div className="flex justify-center my-2">
                 <div ref={googleBtnRef} className="min-h-[44px]" />
               </div>
-              <div className="relative my-6 text-center">
+              <div className="relative my-5 text-center">
                 <div className="absolute inset-0 flex items-center">
                   <div className="w-full border-t border-slate-800" />
                 </div>
-                <span className="relative bg-slate-900 px-3 text-xs text-slate-500 uppercase tracking-wider">
-                  or whitelist sign in
+                <span className="relative bg-slate-900 px-3 text-[11px] text-slate-500 uppercase tracking-wider font-medium">
+                  or sign in with password
                 </span>
               </div>
             </div>
           ) : null}
 
-          {/* Whitelist Email Verification Form */}
-          <form onSubmit={handleDirectEmailSubmit} className="space-y-4">
+          {/* Secure Email & Password Form */}
+          <form onSubmit={handlePasswordLogin} className="space-y-4">
             <div>
               <label htmlFor="email" className="block text-xs font-medium text-slate-300 mb-1.5">
-                Authorized Google / Workspace Email
+                Authorized Whitelist Email
               </label>
               <div className="relative">
                 <Mail className="absolute left-3.5 top-3 w-4 h-4 text-slate-500" />
@@ -189,22 +184,50 @@ export function LoginView({ onLoginSuccess }: LoginViewProps) {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="e.g. dhyeyjoshi007@gmail.com"
-                  className="w-full rounded-xl bg-slate-950/60 border border-slate-800 pl-10 pr-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition"
+                  placeholder="name@company.com"
+                  className="w-full rounded-xl bg-slate-950/70 border border-slate-800 pl-10 pr-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition"
                 />
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label htmlFor="password" className="block text-xs font-medium text-slate-300">
+                  Password
+                </label>
+              </div>
+              <div className="relative">
+                <KeyRound className="absolute left-3.5 top-3 w-4 h-4 text-slate-500" />
+                <input
+                  id="password"
+                  type={showPassword ? "text" : "password"}
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  className="w-full rounded-xl bg-slate-950/70 border border-slate-800 pl-10 pr-10 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3.5 top-3 text-slate-500 hover:text-slate-300 transition"
+                  title={showPassword ? "Hide password" : "Show password"}
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
             </div>
 
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white font-medium text-sm shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-2 transition disabled:opacity-50"
+              className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white font-semibold text-sm shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-2 transition disabled:opacity-50 mt-2"
             >
               {loading ? (
                 <div className="w-5 h-5 border-2 border-white/20 border-t-white rounded-full animate-spin" />
               ) : (
                 <>
-                  <span>Verify Whitelist & Access</span>
+                  <span>Sign In Securely</span>
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}
@@ -212,19 +235,19 @@ export function LoginView({ onLoginSuccess }: LoginViewProps) {
           </form>
 
           {/* Security Features Footnote */}
-          <div className="mt-8 pt-6 border-t border-slate-800/80">
+          <div className="mt-7 pt-5 border-t border-slate-800/80">
             <div className="grid grid-cols-2 gap-3 text-[11px] text-slate-400">
               <div className="flex items-center gap-2">
                 <Lock className="w-3.5 h-3.5 text-emerald-400" />
-                <span>TLS In-Transit Encryption</span>
+                <span>PBKDF2 Password Hash</span>
               </div>
               <div className="flex items-center gap-2">
                 <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-                <span>Whitelist Enforced</span>
+                <span>Zero-Trust API Access</span>
               </div>
             </div>
-            <p className="mt-4 text-[11px] text-slate-500 text-center">
-              Primary Administrator: <span className="text-slate-400 font-mono">dhyeyjoshi007@gmail.com</span>
+            <p className="mt-3 text-[11px] text-slate-500 text-center">
+              Initial Admin: <span className="text-slate-400 font-mono">dhyeyjoshi007@gmail.com</span>
             </p>
           </div>
         </div>
